@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice Room</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Noto+Sans+Georgian:wght@400;500&family=Raleway:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="top-row">
+      <div class="brand">
+        <span class="brand-badge"><img src="/assets/brand.svg" alt="" width="16" height="16"></span>
+        <h1>Practice Room</h1>
+      </div>
+      <div class="chip lang-chip" title="Spoken language">
+        <img src="/assets/translate.svg" alt="" width="14" height="14">
+        <span id="langChip" lang="ka">ქართული</span>
+      </div>
+    </div>
+    <nav class="tabs-wrap" aria-label="Practice scenarios">
+      <div class="tabs" role="tablist" aria-label="Choose a practice scenario">
+        <button class="tab" role="tab" id="tab-lecturer" data-mode="lecturer" aria-selected="true"><img src="/assets/lecture.svg" alt="" width="16" height="16"><span>Lecturer</span></button>
+        <button class="tab" role="tab" id="tab-waiter" data-mode="waiter" aria-selected="false"><img src="/assets/waiter.svg" alt="" width="16" height="16"><span>Waiter</span></button>
+        <button class="tab" role="tab" id="tab-hotel" data-mode="hotel" aria-selected="false"><img src="/assets/hotel.svg" alt="" width="16" height="16"><span>Hotel reception</span></button>
+        <button class="tab" role="tab" id="tab-interview" data-mode="interview" aria-selected="false"><img src="/assets/interview.svg" alt="" width="16" height="16"><span>Job interview</span></button>
+        <button class="tab" role="tab" id="tab-sales" data-mode="sales" aria-selected="false"><img src="/assets/sales.svg" alt="" width="16" height="16"><span>Sales pitch</span></button>
+        <button class="tab" role="tab" id="tab-custom" data-mode="custom" aria-selected="false"><img src="/assets/custom.svg" alt="" width="16" height="16"><span>Custom</span></button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="stage" id="stage" role="tabpanel" aria-labelledby="tab-lecturer">
+    <div class="stage-grid">
+      <div class="status-wrap">
+        <div class="chip status" id="status" role="status" aria-live="polite" data-phase="setup">
+          <img src="/assets/status.svg" alt="" width="16" height="16">
+          <span id="statusText">Ready to practice</span>
+        </div>
+      </div>
+
+      <div class="char-row">
+        <div class="char" id="char" data-state="idle" aria-hidden="true"></div>
+        <figure class="cam" id="cam" hidden>
+          <video id="camVideo" autoplay muted playsinline></video>
+          <div class="cam-placeholder" id="camPlaceholder" hidden>Preview</div>
+          <figcaption>You</figcaption>
+          <span class="cam-badge" id="camBadge"><i></i><span id="camBadgeText">Not shared yet</span></span>
+        </figure>
+      </div>
+
+      <div class="caption">
+        <h2 id="title">Lecturer practice</h2>
+        <p id="desc" class="desc"></p>
+
+        <section class="setup" id="setupPanel" aria-label="Practice setup">
+          <!-- Waiter / Hotel: website -->
+          <div class="group" id="g-site" hidden>
+            <label for="siteUrl" id="siteLabel">Restaurant website</label>
+            <div class="row">
+              <input id="siteUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://restaurant.example.com">
+              <button class="btn btn-outline btn-sm" id="loadSiteBtn" type="button"><span class="spin" aria-hidden="true"></span><span id="loadSiteLabel">Load website</span></button>
+            </div>
+            <p class="site-status" id="siteStatus" role="status" aria-live="polite" hidden></p>
+            <div class="site-summary" id="siteSummary" hidden>
+              <h3 id="siteTitle"></h3>
+              <p class="site-counts" id="siteCounts"></p>
+              <ul class="site-highlights" id="siteHighlights"></ul>
+              <ul class="site-warnings" id="siteWarnings"></ul>
+              <p class="mini-label">Source pages</p>
+              <ul class="site-pages" id="sitePages"></ul>
+            </div>
+            <details class="paste" id="pasteWrap">
+              <summary>Paste details instead (or add missing ones)</summary>
+              <textarea id="sitePaste" rows="4" maxlength="6000" placeholder="Menu items and prices, opening hours, room types, check-in/out, policies…"></textarea>
+            </details>
+          </div>
+
+          <!-- Interview -->
+          <div class="group" id="g-interview" hidden>
+            <label for="fInterviewRole">Role you are interviewing for</label>
+            <input id="fInterviewRole" type="text" maxlength="200" autocomplete="off" placeholder="e.g. Junior front-end developer">
+          </div>
+
+          <!-- Sales -->
+          <div class="group" id="g-sales" hidden>
+            <label for="fProduct">Product or service you are pitching</label>
+            <input id="fProduct" type="text" maxlength="300" autocomplete="off" placeholder="e.g. Cloud accounting software for small shops">
+            <label for="fBuyer">Type of buyer</label>
+            <input id="fBuyer" type="text" maxlength="300" autocomplete="off" placeholder="e.g. Cost-conscious owner of a 10-person cafe">
+          </div>
+
+          <!-- Custom -->
+          <div class="group" id="g-custom" hidden>
+            <label for="fSituation">Situation</label>
+            <textarea id="fSituation" rows="2" maxlength="500" placeholder="e.g. A salary negotiation after a successful first year"></textarea>
+            <label for="fMyRole">Your role</label>
+            <input id="fMyRole" type="text" maxlength="300" autocomplete="off" placeholder="e.g. Marketing specialist asking for a raise">
+            <label for="fAiRole">AI’s role</label>
+            <input id="fAiRole" type="text" maxlength="300" autocomplete="off" placeholder="e.g. A friendly but budget-minded manager">
+            <label for="fPractising">What do you want to practise?</label>
+            <input id="fPractising" type="text" maxlength="300" autocomplete="off" placeholder="e.g. Staying calm and giving concrete evidence">
+          </div>
+
+          <p class="form-error" id="formError" role="alert" hidden></p>
+
+          <!-- All modes -->
+          <div class="group" id="g-extra">
+            <label for="fExtra">Extra instructions for the AI <span class="opt">(optional)</span></label>
+            <textarea id="fExtra" rows="2" maxlength="800" placeholder="e.g. Be a strict student who asks about numbers. Speak slowly."></textarea>
+            <label class="check"><input type="checkbox" id="headphones"> <span>I’m using headphones — let me interrupt the AI while it talks</span></label>
+          </div>
+        </section>
+
+        <p class="bubble" id="bubble" hidden></p>
+        <ol class="log" id="log" aria-label="Conversation transcript" hidden></ol>
+        <form class="say" id="sayForm" hidden autocomplete="off">
+          <input id="sayInput" type="text" maxlength="500" aria-label="Message or instruction for the AI" placeholder="Type a message or new instruction for the AI…">
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+        <p class="notice" id="notice" role="alert" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="bar" id="bar">
+      <div class="bar-setup" id="barSetup">
+        <div class="seg" role="group" aria-label="Spoken language">
+          <button class="seg-btn" id="langKa" data-lang="ka" aria-pressed="true" lang="ka">ქართული (KA)</button>
+          <button class="seg-btn" id="langEn" data-lang="en" aria-pressed="false">English (EN)</button>
+        </div>
+        <div class="bar-actions">
+          <button class="btn btn-outline" id="camBtnSetup" type="button">
+            <img src="/assets/camera.svg" alt="" width="16" height="16"><span>Turn on camera</span>
+          </button>
+          <button class="btn btn-primary" id="startBtn" type="button">
+            <img src="/assets/play.svg" alt="" width="20" height="20"><span id="startLabel">Start practice</span>
+          </button>
+        </div>
+      </div>
+      <div class="bar-live" id="barLive" hidden>
+        <div class="live-info"><span class="rec-dot" aria-hidden="true"></span><span id="liveInfo">Live</span><span class="meter" title="Microphone level"><i id="meterFill"></i></span></div>
+        <div class="bar-actions">
+          <button class="btn btn-outline" id="muteBtn" type="button" aria-pressed="false">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" /><path id="muteSlash" d="M2 2l12 12" hidden/></svg>
+            <span id="muteLabel">Mute</span>
+          </button>
+          <button class="btn btn-outline" id="camBtnLive" type="button">
+            <img src="/assets/camera.svg" alt="" width="16" height="16"><span>Turn on camera</span>
+          </button>
+          <button class="btn btn-danger" id="endBtn" type="button">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2"/></svg>
+            <span id="endLabel">End practice</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="previews" aria-label="Preview states">
+      <span class="previews-label">Preview state:</span>
+      <button class="pv" data-preview="setup">Setup</button>
+      <button class="pv" data-preview="listening">Listening</button>
+      <button class="pv" data-preview="thinking">Thinking</button>
+      <button class="pv" data-preview="speaking">Speaking</button>
+      <button class="pv" data-preview="hand">Hand raised</button>
+      <button class="pv" data-preview="camera-on">Camera on</button>
+      <button class="pv" data-preview="camera-denied">Camera denied</button>
+      <button class="pv" data-preview="ended">Session end</button>
+    </div>
+  </footer>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

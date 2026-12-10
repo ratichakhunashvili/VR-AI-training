@@ -1,0 +1,10 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+node_modules/
+npm-debug.log*
+test/.tmp/
+test/out/
+.DS_Store

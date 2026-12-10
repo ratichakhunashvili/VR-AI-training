@@ -1,0 +1,25 @@
+{
+  "name": "practice-room",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Practice Room: rehearse real situations with a Gemini Live AI character (web prototype for a VR training space).",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "start:mock": "node server/index.js --mock",
+    "test": "node test/e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.48.0"
+  }
+}
