@@ -213,3 +213,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 /* ---------- role mascots (animated PNGs) ---------- */
 .char .mascot { display: block; width: 240px; height: 240px; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .char[data-state="speaking"] > .mascot, .char[data-state="listening"] > .mascot, .char[data-state="thinking"] > .mascot { animation: none; }
+
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.vr-link { text-decoration: none; color: var(--primary, #005590); font-weight: 600; }
+.vr-link:hover { filter: brightness(.95); }

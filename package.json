@@ -8,6 +8,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "start:mock": "node server/index.js --mock",
+    "tunnel": "node scripts/tunnel.mjs",
     "test": "node test/e2e.mjs"
   },
   "engines": {
@@ -17,6 +18,7 @@
     "cheerio": "^1.2.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "three": "^0.187.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

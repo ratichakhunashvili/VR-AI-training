@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Practice Room VR</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/vr.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="3D room with a robot assistant"></canvas>
+
+  <div class="hud" id="hud">
+    <div class="card" id="card">
+      <div class="card-head">
+        <h1>VR room</h1>
+        <a class="back" href="/">← Practice Room</a>
+      </div>
+      <p class="lead" id="lead">Talk to the robot assistant in a small 3D room. Drag to look around and walk with <b>W A S D</b> or the arrow keys (Shift = faster). On a VR headset, press <b>Enter VR</b> after you start talking: left stick walks, right stick turns.</p>
+
+      <div class="seg" role="group" aria-label="Spoken language">
+        <button class="seg-btn" id="langKa" data-lang="ka" aria-pressed="true">ქართული</button>
+        <button class="seg-btn" id="langEn" data-lang="en" aria-pressed="false">English</button>
+      </div>
+
+      <div id="setup">
+        <label class="field" for="fVoice">Robot voice <span class="opt">(male voices)</span></label>
+        <select id="fVoice" aria-label="Robot voice"><option>Orus</option><option>Charon</option><option>Fenrir</option><option>Algenib</option><option>Alnilam</option><option>Iapetus</option><option>Schedar</option><option>Puck</option></select>
+        <label class="field" for="fExtra">Extra instructions for the robot <span class="opt">(optional)</span></label>
+        <textarea id="fExtra" rows="2" maxlength="800" placeholder="e.g. Speak slowly. Call me Nika."></textarea>
+        <div class="actions">
+          <button class="btn primary" id="startBtn">Start talking</button>
+          <span id="xrSlot" class="xr-slot"></span>
+        </div>
+      </div>
+
+      <div id="live" hidden>
+        <div class="status" id="status" role="status" aria-live="polite" data-phase="idle"><span class="dot"></span><span id="statusText">Ready</span></div>
+        <div class="meter" aria-hidden="true"><i id="meterFill"></i></div>
+        <ol class="log" id="log" aria-label="Conversation"></ol>
+        <form id="sayForm" class="say"><input id="sayInput" type="text" maxlength="500" placeholder="Type a question for the robot…" aria-label="Type a question for the robot" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+        <div class="actions">
+          <button class="btn" id="muteBtn" aria-pressed="false">Mute</button>
+          <button class="btn danger" id="endBtn">End</button>
+          <span id="xrSlot2" class="xr-slot"></span>
+        </div>
+      </div>
+
+      <p class="note" id="notice" hidden></p>
+      <p class="note" id="xrNote">Checking VR support…</p>
+    </div>
+  </div>
+
+  <script type="module" src="/vr.js"></script>
+</body>
+</html>

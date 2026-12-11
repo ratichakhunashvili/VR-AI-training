@@ -33,11 +33,20 @@ export async function startMic(onBlock) {
 
 export function createPlayer(onIdle) {
   const ctx = new AudioContext({ sampleRate: 24000 });
+  const analyser = ctx.createAnalyser(); // used for lip-sync (VR robot); harmless for the 2D app
+  analyser.fftSize = 512;
+  analyser.connect(ctx.destination);
+  const td = new Uint8Array(analyser.fftSize);
   let nextT = 0;
   const sources = new Set();
   return {
     get busy() { return sources.size > 0; },
     get state() { return ctx.state; },
+    level() { // 0..1 loudness of what is playing right now
+      analyser.getByteTimeDomainData(td);
+      let s = 0; for (let i = 0; i < td.length; i++) { const v = (td[i] - 128) / 128; s += v * v; }
+      return Math.min(1, Math.sqrt(s / td.length) * 4);
+    },
     resume() { return ctx.state === 'suspended' ? ctx.resume() : Promise.resolve(); },
     enqueue(b64) {
       const bin = atob(b64);
@@ -51,7 +60,7 @@ export function createPlayer(onIdle) {
       const buf = ctx.createBuffer(1, n, 24000);
       buf.copyToChannel(f, 0);
       const s = ctx.createBufferSource();
-      s.buffer = buf; s.connect(ctx.destination);
+      s.buffer = buf; s.connect(analyser);
       const at = Math.max(ctx.currentTime + 0.03, nextT);
       s.start(at); nextT = at + buf.duration;
       sources.add(s);

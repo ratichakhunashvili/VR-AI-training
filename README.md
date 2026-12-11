@@ -46,7 +46,47 @@ Start-Process "http://localhost:3000"
 | `GEMINI_MODEL` | `gemini-3.8-live` | Any Gemini Live model id. `gemini-4-live` is newer; try it and compare by ear. |
 | `PORT` | `3000` | |
 | `GEMINI_SPEECH_LANGUAGE_CODE` | `ka-GE` for Georgian | Optional override of `speechConfig.languageCode`. |
-| `GEMINI_VOICE` | unset | Optional prebuilt voice name. |
+| `GEMINI_VOICE` | unset | Optional prebuilt voice name for the practice modes. |
+| `GEMINI_VR_VOICE` | `Orus` | Default (male) voice of the VR robot. The VR page also has a voice picker: Orus, Charon, Fenrir, Algenib, Alnilam, Iapetus, Schedar, Puck. |
+| `APP_USER` / `APP_PASSWORD` | `practice` / empty | Set a password to require sign-in on every page, API call and the live connection. Needed for `npm run tunnel`. |
+
+## Opening it on a VR headset (later)
+
+The headset is a separate device, and its browser only allows the microphone on `https://` pages, so the app needs a secure public address. `npm run tunnel` starts the app and an ngrok HTTPS tunnel together.
+
+One-time setup:
+
+```powershell
+winget install ngrok.ngrok
+```
+
+```powershell
+ngrok config add-authtoken YOUR_NGROK_TOKEN
+```
+
+Then put a long password after `APP_PASSWORD=` in `.env` (the tunnel refuses to start without one; otherwise anyone with the address could use your Gemini key).
+
+Each time:
+
+```powershell
+npm run tunnel
+```
+
+It prints the `https://….ngrok-free.dev` address. Open it in the headset's browser, press **Visit Site** on ngrok's notice, sign in with `APP_USER` / `APP_PASSWORD`, and allow the microphone. Ctrl+C stops both the app and the tunnel. Only one ngrok can run at a time on the free plan (error `ERR_NGROK_334` means another one is still open: close it first).
+
+## VR room (`/vr.html`)
+
+A separate page, linked as **VR room** in the header: a small 3D room with a robot (its screen shows the mascot face from `public/assets/mascots/custom/frames/`) that you talk to by voice. It is a general assistant for now, with a male voice (pick another in the card; all eight were accepted by the live model, but I could not listen to them, so choose by ear).
+
+- On a normal screen: open it, drag to look around, **walk with W A S D or the arrow keys** (Shift = faster), press **Start talking**. Walls, furniture and the robot are solid.
+- On a Meta Quest: open the tunnel address in the Quest Browser, press **Start talking** (allow the microphone), then **Enter VR**. Look around the room; the **left thumbstick walks** (the way you look) and the **right thumbstick turns** in steps. The panel beside you (it follows you) has **Mute** and **End** (point with a controller and pull the trigger, or pinch with a tracked hand). The robot's face and antenna light show listening / thinking / speaking, and it lip-syncs to its voice.
+- It needs the same `GEMINI_API_KEY`; Three.js is served locally from `node_modules` (no CDN).
+
+**Training the assistant later.** Gemini Live can't be fine-tuned; it is "trained" with text it always receives:
+- `server/assistant/persona.md`: personality and rules.
+- `server/assistant/knowledge/*.md|txt`: facts, FAQs, course or company material (about 40,000 characters in total).
+
+Restart the server after editing. The startup log shows how many knowledge files were loaded.
 
 ## Using it
 
@@ -70,7 +110,7 @@ Georgian quality is steered by a C1 style rule in `server/prompts.js` (grammatic
 npm test
 ```
 
-Starts a simulated Gemini server, local fixture websites and Edge with fake mic/camera; 60 checks cover all six modes and fields, mascots per role/state, website loading (restaurant, hotel, unreadable, blocked addresses), camera permission/toggling/frames, mute, End → feedback → cleanup, and the lecturer sequence (timer → hand raise → pause → one question → full answer). Run the app against the simulator with `npm run start:mock`.
+Starts a simulated Gemini server, local fixture websites and Edge with fake mic/camera; about 80 checks cover all six modes and fields, mascots per role/state, website loading (restaurant, hotel, unreadable, blocked addresses), camera permission/toggling/frames, mute, End → feedback → cleanup, the lecturer sequence (timer → hand raise → pause → one question → full answer), the password, and the VR room (renders, robot states, walking and collisions, voice choice, knowledge folder). Run the app against the simulator with `npm run start:mock`.
 
 ## Protocol notes
 

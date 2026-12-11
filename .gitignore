@@ -8,3 +8,6 @@ npm-debug.log*
 test/.tmp/
 test/out/
 .DS_Store
+
+# local tool state
+.omc/

@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { resolveVoice, buildSetup, ASSISTANT_VOICES } from '../server/gemini.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const tmp = path.join(dir, '.tmp');
@@ -98,7 +99,9 @@ async function waitEvent(page, name, timeout = 45000, from = 0) {
 const waitLive = (page) => page.waitForFunction(() => window.__practice.state().live, null, { timeout: 10000 });
 const FAST = '?timer=3&minSpeech=2000&pause=1200&dwell=800&answerPause=1500&answerTimeout=20000';
 
-const server = startServer(PORT, ['--mock'], { PRACTICE_ROOM_ALLOW_PRIVATE_URLS: '1' });
+const assistDir = path.join(tmp, 'assistant'); fs.mkdirSync(path.join(assistDir, 'knowledge'), { recursive: true });
+fs.writeFileSync(path.join(assistDir, 'knowledge', 'zz-e2e-test.md'), 'The VR lab opens at 9:15 and the robot is named Zorblax-7.');
+const server = startServer(PORT, ['--mock'], { PRACTICE_ROOM_ALLOW_PRIVATE_URLS: '1', PRACTICE_ROOM_ASSISTANT_DIR: assistDir });
 const strict = startServer(PORT_STRICT, [], { PRACTICE_ROOM_RATE_LIMIT: '500' }); // no key, no mock, no private-URL flag
 try {
   await waitUp(PORT); await waitUp(PORT_STRICT);
@@ -425,6 +428,91 @@ try {
     await page.goto(`http://localhost:${PORT_STRICT}/`); await page.waitForSelector('#char img');
     await page.click('#startBtn');
     check('no GEMINI_API_KEY: clear message, mic never requested', /GEMINI_API_KEY/.test(await page.textContent('#notice')) && (await page.evaluate(() => window.__gum)) === 0);
+    await ctx.close();
+  }
+
+  // ================= 9. password for remote access (APP_PASSWORD, used with npm run tunnel) =================
+  {
+    const PORT_AUTH = 3102;
+    const locked = startServer(PORT_AUTH, ['--mock'], { APP_USER: 'rati', APP_PASSWORD: 'pw 123' });
+    try {
+      for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${PORT_AUTH}/`); break; } catch { await sleep(100); } }
+      const basic = (pw) => ({ authorization: 'Basic ' + Buffer.from('rati:' + pw).toString('base64') });
+      const noAuth = await fetch(`http://localhost:${PORT_AUTH}/`);
+      const wrong = await fetch(`http://localhost:${PORT_AUTH}/api/config`, { headers: basic('nope') });
+      const siteNoAuth = await fetch(`http://localhost:${PORT_AUTH}/api/site/load`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      check('password on: page, API and site loader refuse visitors without it', noAuth.status === 401 && wrong.status === 401 && siteNoAuth.status === 401 && /Basic/.test(noAuth.headers.get('www-authenticate')));
+      const vrNoAuth = await fetch(`http://localhost:${PORT_AUTH}/vr.html`), threeNoAuth = await fetch(`http://localhost:${PORT_AUTH}/vendor/three/build/three.module.js`);
+      check('password on: VR page and its 3D library are protected too', vrNoAuth.status === 401 && threeNoAuth.status === 401);
+      const { default: WebSocket } = await import('ws');
+      const wsTry = (headers) => new Promise((res) => { const w = new WebSocket(`ws://localhost:${PORT_AUTH}/live`, { headers }); w.on('open', () => { w.close(); res(true); }); w.on('error', () => res(false)); });
+      const ok = await fetch(`http://localhost:${PORT_AUTH}/api/config`, { headers: basic('pw 123') });
+      const cookie = (ok.headers.get('set-cookie') || '').split(';')[0];
+      check('password on: live socket refused without sign-in or from another site', !(await wsTry({})) && !(await wsTry({ cookie, origin: 'https://evil.example' })) && (await wsTry({ cookie, origin: `http://localhost:${PORT_AUTH}` })));
+      const ctx = await browser.newContext({ httpCredentials: { username: 'rati', password: 'pw 123' } });
+      const page = await ctx.newPage();
+      await page.goto(`http://localhost:${PORT_AUTH}/`); await page.waitForSelector('#char img');
+      await page.click('#tab-waiter'); await page.click('#startBtn'); await waitLive(page);
+      check('password on: signed-in browser runs a full live session', await waitEvent(page, 'phase:speaking', 10000));
+      await ctx.close();
+    } finally { locked.kill(); }
+  }
+  // ================= 10. VR room (WebXR page, robot assistant) =================
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    const page = await ctx.newPage(); const errs = [];
+    page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+    page.sent = []; page.on('websocket', (ws) => ws.on('framesent', (f) => { try { page.sent.push(JSON.parse(f.payload)); } catch {} }));
+    await page.addInitScript(() => { window.__tracks = []; const o = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async (c) => { const s = await o(c); s.getTracks().forEach((t) => window.__tracks.push(t)); return s; }; });
+    await page.goto(`http://localhost:${PORT}/vr.html`);
+    await page.waitForFunction(() => window.__vr && window.__vr.state().frames > 5, null, { timeout: 15000 });
+    const shot = await page.locator('#scene').screenshot();
+    check('VR page: 3D room renders (frames drawn, canvas not blank), no JS errors', shot.length > 30000 && errs.length === 0, shot.length + ' bytes ' + errs.join('; '));
+    const note = await page.textContent('#xrNote');
+    check('VR page: without a headset there is no Enter VR button and a note explains how to use a Quest', (await page.$$('#xrSlot button')).length === 0 && /Quest|VR/.test(note), note.slice(0, 80));
+    check('VR page: starts idle with the mic untouched', (await page.evaluate(() => window.__tracks.length)) === 0 && (await page.evaluate(() => window.__vr.state().phase)) === 'idle');
+    // --- walking: keys move you, walls / furniture / robot stop you, typing in a box doesn't walk you
+    const pos = () => page.evaluate(() => window.__vr.state().pos);
+    const hold = async (key, ms) => { await page.keyboard.down(key); await sleep(ms); await page.keyboard.up(key); await sleep(150); };
+    const p0 = await pos();
+    await hold('w', 2200); const p1 = await pos();
+    check('walk forward with W; the robot blocks you (you cannot walk through it)', p1.z < p0.z - 0.05 && p1.z > -0.8 && p1.z < -0.6, JSON.stringify([p0, p1]));
+    await hold('s', 3500); const p2 = await pos();
+    check('walk back with S; the sofa stops you', p2.z > 1.0 && p2.z < 1.3, JSON.stringify(p2));
+    await hold('a', 3500); const p3 = await pos();
+    check('strafe left with A; the wall / table stop you inside the room', p3.x < p2.x - 0.3 && p3.x >= -2.23, JSON.stringify(p3));
+    await hold('ArrowRight', 3500); const p3b = await pos();
+    check('arrow keys walk too (right)', p3b.x > p3.x + 0.5, JSON.stringify([p3, p3b]));
+    await page.focus('#fExtra'); await page.keyboard.type('wasd'); const p4 = await pos();
+    check('typing W A S D in the instructions box does not walk the user', p4.x === p3b.x && p4.z === p3b.z && (await page.inputValue('#fExtra')) === 'wasd', JSON.stringify([p3b, p4]));
+    await page.fill('#fExtra', 'Be brief');
+    check('collision map: robot and walls are solid, the middle of the room is free', (await page.evaluate(() => [window.__vr.blockedAt(0, -1.4), window.__vr.blockedAt(2.6, 0), window.__vr.blockedAt(0, 0.9)])).join() === 'true,true,false');
+    await page.selectOption('#fVoice', 'Charon');
+    await page.click('#langEn'); await page.fill('#fExtra', 'Be brief'); await page.click('#startBtn');
+    await page.waitForFunction(() => window.__vr.state().live, null, { timeout: 10000 });
+    const dbg = await debug();
+    check('VR session uses assistant mode, with persona + knowledge file + extra instructions', dbg.lastMode === 'assistant' && dbg.lastLanguage === 'en' && dbg.lastSystemInstruction.includes('robot assistant') && dbg.lastSystemInstruction.includes('Zorblax-7') && dbg.lastSystemInstruction.includes('Be brief'));
+    check('robot uses the chosen male voice (Charon); the default is Orus; unknown names are ignored', dbg.lastVoice === 'Charon' && resolveVoice('assistant') === 'Orus' && resolveVoice('assistant', 'NotAVoice') === 'Orus' && buildSetup({ model: 'm', mode: 'assistant', language: 'en', voice: 'Fenrir' }).setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName === 'Fenrir' && ['Orus','Charon','Fenrir'].every((v) => ASSISTANT_VOICES.includes(v)), String(dbg.lastVoice));
+    const sp = await page.waitForFunction(() => window.__vr.state().phase === 'speaking', null, { timeout: 10000 }).then(() => true, () => false);
+    check('robot greets first (speaking state)', sp);
+    await sleep(1500);
+    const st = await page.evaluate(() => window.__vr.state());
+    check('robot lip-sync: face changes while speaking; subtitles hold the AI words', st.faceChanges >= 2 && st.aiLine.length > 5, `faceChanges=${st.faceChanges} line="${st.aiLine.slice(0, 40)}"`);
+    await page.waitForFunction(() => window.__vr.state().phase === 'listening', null, { timeout: 15000 });
+    await sleep(300);
+    const faceListening = await page.evaluate(() => window.__vr.state().face);
+    check('robot shows the listening face when it is your turn', faceListening === 'listening', faceListening);
+    const before = await page.evaluate(() => window.__vr.events.filter((e) => e.name === 'phase:speaking').length);
+    await page.fill('#sayInput', 'What is the capital of France?'); await page.press('#sayInput', 'Enter');
+    const sp2 = await page.waitForFunction((n) => window.__vr.events.filter((e) => e.name === 'phase:speaking').length > n, before, { timeout: 10000 }).then(() => true, () => false);
+    check('robot answers a typed question by voice', sp2 && page.sent.some((m) => m.type === 'say' && /France/.test(m.text)));
+    await page.waitForFunction(() => window.__vr.state().phase === 'listening', null, { timeout: 15000 });
+    await page.click('#muteBtn'); await sleep(300);
+    const a1 = page.sent.filter((m) => m.type === 'audio').length; await sleep(1500);
+    check('VR mute stops microphone audio', (await page.evaluate(() => window.__vr.state().muted)) && page.sent.filter((m) => m.type === 'audio').length === a1);
+    await page.click('#endBtn'); await sleep(500);
+    const tr = await page.evaluate(() => window.__tracks.map((t) => t.readyState));
+    check('End: microphone released, socket closed, server session closed', tr.length >= 1 && tr.every((s) => s === 'ended') && (await debug()).activeSessions === 0 && (await page.evaluate(() => window.__vr.state().phase)) === 'ended');
     await ctx.close();
   }
 } catch (e) {

@@ -1,8 +1,9 @@
 // Simulated Gemini session used when no API key is present and --mock / MOCK_GEMINI=1 is set.
 // Speaks the same browser<->server protocol as the real proxy, so the whole event flow can be tested.
 import { buildAskMessage, buildFeedbackMessage, buildSystemInstruction } from './prompts.js';
+import { resolveVoice } from './gemini.js';
 
-export const mockDebug = { lastMode: null, lastLanguage: null, lastSystemInstruction: '' };
+export const mockDebug = { lastMode: null, lastLanguage: null, lastSystemInstruction: '', lastVoice: null };
 
 const LECTURE_LINES = [
   'Today we cover photosynthesis and the role of chlorophyll in capturing light.',
@@ -27,7 +28,7 @@ function tone(seconds, freq = 330) {
 }
 
 export function attachMockSession({ start, send, log }) {
-  mockDebug.lastMode = start.mode; mockDebug.lastLanguage = start.language;
+  mockDebug.lastMode = start.mode; mockDebug.lastLanguage = start.language; mockDebug.lastVoice = resolveVoice(start.mode, start.voice);
   mockDebug.lastSystemInstruction = buildSystemInstruction(start);
   let ready = false;
   let ended = false;

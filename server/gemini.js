@@ -6,13 +6,25 @@ import { buildSystemInstruction, buildAskMessage, buildOpening, buildFeedbackMes
 const ENDPOINT =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
-export function buildSetup({ model, mode, language, fields, extra, site }) {
+// Male Gemini Live voices offered for the VR robot (the face is a man's). The first is the default.
+export const ASSISTANT_VOICES = ['Orus', 'Charon', 'Fenrir', 'Algenib', 'Alnilam', 'Iapetus', 'Schedar', 'Puck'];
+export function resolveVoice(mode, requested) {
+  if (mode === 'assistant') {
+    if (ASSISTANT_VOICES.includes(requested)) return requested;
+    const env = (process.env.GEMINI_VR_VOICE || '').trim();
+    return ASSISTANT_VOICES.includes(env) ? env : ASSISTANT_VOICES[0];
+  }
+  return (process.env.GEMINI_VOICE || '').trim() || undefined;
+}
+
+export function buildSetup({ model, mode, language, fields, extra, site, voice }) {
   const lecturer = mode === 'lecturer';
   const generationConfig = { responseModalities: ['AUDIO'] };
   const speech = {};
   const code = process.env.GEMINI_SPEECH_LANGUAGE_CODE || (langOf(language) === 'ka' ? 'ka-GE' : '');
   if (code) speech.languageCode = code; // accepted by gemini-3.8-live and gemini-4-live (checked with a live key)
-  if (process.env.GEMINI_VOICE) speech.voiceConfig = { prebuiltVoiceConfig: { voiceName: process.env.GEMINI_VOICE } };
+  const voiceName = resolveVoice(mode, voice);
+  if (voiceName) speech.voiceConfig = { prebuiltVoiceConfig: { voiceName } };
   if (Object.keys(speech).length) generationConfig.speechConfig = speech;
   const setup = {
     model: model.startsWith('models/') ? model : `models/${model}`,
