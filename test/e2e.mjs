@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { resolveVoice, buildSetup, ASSISTANT_VOICES } from '../server/gemini.js';
+import { startFunction, startEdge, waitHttp } from './vercel-edge.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const tmp = path.join(dir, '.tmp');
@@ -317,8 +318,12 @@ try {
     await page.click('#muteBtn');
     for (let i = 0; i < 80 && page.sent.filter((m) => m.type === 'audio').length <= m2; i++) await sleep(100);
     check('unmute resumes audio', page.sent.filter((m) => m.type === 'audio').length > m2);
-    await page.click('#camBtnLive'); await sleep(800);
-    if (!(await state(page)).camOn) { console.log('NOTE fake camera needed a retry'); await page.click('#camBtnLive'); }
+    await page.click('#camBtnLive');
+    for (let a = 0; a < 3; a++) { // the fake camera sometimes needs a second try; only toggle again if it really did not start
+      await page.waitForFunction(() => window.__practice.state().camOn, null, { timeout: 3000 }).catch(() => {});
+      if ((await state(page)).camOn) break;
+      console.log('NOTE fake camera needed a retry'); await page.click('#camBtnLive');
+    }
     await page.waitForFunction(() => window.__practice.state().camOn, null, { timeout: 8000 }).catch(async () => console.log('DIAG', JSON.stringify(await page.evaluate(() => [window.__practice.state(), document.getElementById('notice').textContent, window.__practice.events.slice(-8)]))));
     check('server sees exactly 1 active session', (await debug()).activeSessions === 1);
     // End: devices released immediately, then feedback is spoken, then the session closes
@@ -457,6 +462,59 @@ try {
       await ctx.close();
     } finally { locked.kill(); }
   }
+  // ================= 9b. Vercel hosting (function entry + static CDN + sign-in page) =================
+  {
+    const PW = 'vercel pw 42', json = { 'content-type': 'application/json' };
+    const fnLocked = startFunction(3410, {});                                                              // Vercel, no password set
+    const fnA = startFunction(3411, { APP_PASSWORD: PW, SESSION_MAX_SECONDS: '3' });                       // "instance A" (short time cap)
+    const fnB = startFunction(3412, { APP_PASSWORD: PW });                                                 // "instance B"
+    let edge;
+    try {
+      await Promise.all([3410, 3411, 3412].map((p) => waitHttp('http://localhost:' + p + '/api/auth')));
+      const lockedPage = await fetch('http://localhost:3410/'), lockedAuth = await (await fetch('http://localhost:3410/api/auth')).json();
+      const lockedPost = await fetch('http://localhost:3410/api/auth', { method: 'POST', headers: json, body: JSON.stringify({ password: '' }) });
+      check('Vercel, no APP_PASSWORD: the site stays locked instead of being open to everyone', lockedPage.status === 401 && lockedAuth.misconfigured === true && lockedPost.status === 503);
+      const login = (port, password) => fetch('http://localhost:' + port + '/api/auth', { method: 'POST', headers: json, body: JSON.stringify({ password }) });
+      const bad = await login(3411, 'nope'), good = await login(3411, PW);
+      const setCookie = good.headers.get('set-cookie') || '', cookie = setCookie.split(';')[0];
+      check('sign-in endpoint: wrong password refused, right one sets an HttpOnly session cookie', bad.status === 401 && good.status === 200 && /^pr_auth=[a-f0-9]{64}$/.test(cookie) && /HttpOnly/.test(setCookie) && /SameSite=Strict/.test(setCookie));
+      const onB = await fetch('http://localhost:3412/api/config', { headers: { cookie } }), badCookie = await fetch('http://localhost:3412/api/config', { headers: { cookie: 'pr_auth=' + '0'.repeat(64) } });
+      check('the cookie works on a different function instance (nothing is kept in memory)', onB.status === 200 && badCookie.status === 401);
+      const { default: WebSocket } = await import('ws');
+      const wsRun = (port, p, headers, ms = 9000) => new Promise((res) => {
+        const w = new WebSocket('ws://localhost:' + port + p, { headers }), msgs = [], t0 = Date.now();
+        w.on('open', () => w.send(JSON.stringify({ type: 'start', mode: 'assistant', language: 'en', voice: 'Charon' })));
+        w.on('message', (d) => { const m = JSON.parse(d.toString()); msgs.push(m); });
+        w.on('unexpected-response', (_q, r) => res({ refused: r.statusCode }));
+        w.on('error', () => {}); w.on('close', () => res({ after: Date.now() - t0, msgs })); setTimeout(() => w.terminate(), ms);
+      });
+      const origin = 'http://localhost:3411';
+      const noCookie = await wsRun(3411, '/live', {}), evil = await wsRun(3411, '/live', { cookie, origin: 'https://evil.example' });
+      check('live socket on Vercel: refused without the cookie or from another site', noCookie.refused === 401 && evil.refused === 401);
+      const capped = await wsRun(3411, '/live', { cookie, origin }), viaFn = await wsRun(3411, '/api/server', { cookie, origin });
+      check('live socket works on /live and on the function path, and ends politely at the time limit (with a message)', capped.msgs?.some((m) => m.type === 'ready') && viaFn.msgs?.some((m) => m.type === 'ready') && capped.after > 2500 && capped.after < 6000 && capped.msgs.some((m) => m.type === 'closed' && /time limit/.test(m.message)), JSON.stringify([capped.after, capped.msgs?.map((m) => m.type).filter((x) => x !== 'audio')]));
+      // browser: static pages without a password (CDN), sign-in screen, then a full live session through the rewrites
+      edge = await startEdge(3415, 3412);
+      const pub = await fetch('http://localhost:3415/vr.html'), apiNo = await fetch('http://localhost:3415/api/config'), siteNo = await fetch('http://localhost:3415/api/site/load', { method: 'POST', headers: json, body: '{}' });
+      check('Vercel layout: pages are public files, but the API and site loader still need the password', pub.status === 200 && apiNo.status === 401 && siteNo.status === 401);
+      const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+      await ctx.grantPermissions(['microphone', 'camera']);
+      const page = await ctx.newPage();
+      await page.goto('http://localhost:3415/'); await page.waitForSelector('#gate');
+      check('sign-in screen shows over the page when a password is required', await page.isVisible('#gatePassword'));
+      await page.fill('#gatePassword', 'wrong one'); await page.click('#gateSubmit'); await page.waitForFunction(() => /Wrong password/.test(document.querySelector('#gateError')?.textContent || ''));
+      check('wrong password: clear error and the screen stays', await page.isVisible('#gate'));
+      await page.fill('#gatePassword', PW); await Promise.all([page.waitForEvent('load'), page.click('#gateSubmit')]);
+      await page.waitForSelector('#char img'); check('right password: the page reloads signed in, without the sign-in screen', (await page.locator('#gate').count()) === 0); await page.click('#tab-waiter'); await page.click('#startBtn'); await waitLive(page);
+      check('after signing in, a full live session works through the Vercel routes', await waitEvent(page, 'phase:speaking', 10000));
+      await page.click('#endBtn').catch(() => {});
+      const vr = await ctx.newPage(); await vr.goto('http://localhost:3415/vr.html'); await vr.waitForTimeout(800);
+      check('VR page opens straight after sign-in (cookie shared) and its 3D library is served from public/', (await vr.locator('#gate').count()) === 0 && (await vr.evaluate(() => typeof window.__vr?.state === 'function')));
+      await ctx.close();
+      const ctx2 = await browser.newContext(); const p2 = await ctx2.newPage(); await p2.goto('http://localhost:3415/vr.html'); await p2.waitForSelector('#gate', { timeout: 5000 }).catch(() => {});
+      check('VR page also asks for the password when the visitor is not signed in', (await p2.locator('#gate').count()) === 1); await ctx2.close();
+    } finally { if (edge) edge.close(); fnLocked.kill(); fnA.kill(); fnB.kill(); }
+  }
   // ================= 10. VR room (WebXR page, robot assistant) =================
   {
     const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
@@ -500,7 +558,8 @@ try {
     check('robot lip-sync: face changes while speaking; subtitles hold the AI words', st.faceChanges >= 2 && st.aiLine.length > 5, `faceChanges=${st.faceChanges} line="${st.aiLine.slice(0, 40)}"`);
     await page.waitForFunction(() => window.__vr.state().phase === 'listening', null, { timeout: 15000 });
     await sleep(300);
-    const faceListening = await page.evaluate(() => window.__vr.state().face);
+    let faceListening = '';
+    for (let i = 0; i < 12 && faceListening !== 'listening'; i++) { faceListening = await page.evaluate(() => window.__vr.state().face); if (faceListening !== 'listening') await sleep(120); } // an eye blink can land on one sample
     check('robot shows the listening face when it is your turn', faceListening === 'listening', faceListening);
     const before = await page.evaluate(() => window.__vr.events.filter((e) => e.name === 'phase:speaking').length);
     await page.fill('#sayInput', 'What is the capital of France?'); await page.press('#sayInput', 'Enter');

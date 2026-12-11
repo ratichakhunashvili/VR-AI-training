@@ -48,7 +48,9 @@ Start-Process "http://localhost:3000"
 | `GEMINI_SPEECH_LANGUAGE_CODE` | `ka-GE` for Georgian | Optional override of `speechConfig.languageCode`. |
 | `GEMINI_VOICE` | unset | Optional prebuilt voice name for the practice modes. |
 | `GEMINI_VR_VOICE` | `Orus` | Default (male) voice of the VR robot. The VR page also has a voice picker: Orus, Charon, Fenrir, Algenib, Alnilam, Iapetus, Schedar, Puck. |
-| `APP_USER` / `APP_PASSWORD` | `practice` / empty | Set a password to require sign-in on every page, API call and the live connection. Needed for `npm run tunnel`. |
+| `APP_USER` / `APP_PASSWORD` | `practice` / empty | Set a password to require sign-in (a sign-in screen, or the browser prompt locally) before the API and live connection work. Needed for `npm run tunnel` and for Vercel. |
+| `SESSION_MAX_SECONDS` | `280` on Vercel, off elsewhere | Ends a live session politely before the host cuts it. Raise it on Vercel Pro (see below). |
+| `ALLOW_PUBLIC` | unset | Only on Vercel: set `1` to run without a password (anyone with the link can spend your Gemini quota). |
 
 ## Opening it on a VR headset (later)
 
@@ -74,13 +76,32 @@ npm run tunnel
 
 It prints the `https://….ngrok-free.dev` address. Open it in the headset's browser, press **Visit Site** on ngrok's notice, sign in with `APP_USER` / `APP_PASSWORD`, and allow the microphone. Ctrl+C stops both the app and the tunnel. Only one ngrok can run at a time on the free plan (error `ERR_NGROK_334` means another one is still open: close it first).
 
+## Putting it on Vercel
+
+The project is set up to run on Vercel: `api/server.js` is the whole server (API + the live voice WebSocket) as one Vercel Function, `vercel.json` routes `/live` and `/api/*` to it, and everything in `public/` (pages, mascots, the 3D library in `public/vendor/three`) is served as plain static files.
+
+What you do (one time):
+
+1. Push this repo to GitHub (done) and in Vercel choose **Add New → Project → import `VR-AI-training`**. Leave Framework Preset on **Other**; no build command.
+2. Before the first deploy, open **Settings → Environment Variables** and add, for Production **and** Preview:
+   - `GEMINI_API_KEY` = your Gemini key (mark it Sensitive)
+   - `APP_PASSWORD` = a long password (the site refuses to open without one)
+   - optional: `GEMINI_MODEL`, `GEMINI_VR_VOICE`, `APP_USER`
+3. Deploy, open the `https://….vercel.app` address, enter the password. The microphone works because Vercel is https, so a Meta Quest can open it directly (no tunnel needed).
+
+Things to know:
+- **Time limit:** a Vercel Function (and its WebSocket) is cut at 300 s on Hobby. The app ends a live session at 280 s with a clear message and you press Start again; the conversation memory restarts. On Pro you can set `maxDuration` for `api/server.js` in `vercel.json` (up to 800) and `SESSION_MAX_SECONDS` to a little less.
+- **Password:** pages are static files, so the sign-in screen shows over the page and the password is checked on every API call and on the live connection. The pages themselves are not secret; the key never leaves the server.
+- **Changing the robot's persona or knowledge** (`server/assistant`) needs a new deploy. Three.js is committed under `public/vendor/three`; after upgrading `three`, run `npm run vendor` and commit.
+- Local use is unchanged: `npm start`, `npm run tunnel`.
+
 ## VR room (`/vr.html`)
 
 A separate page, linked as **VR room** in the header: a small 3D room with a robot (its screen shows the mascot face from `public/assets/mascots/custom/frames/`) that you talk to by voice. It is a general assistant for now, with a male voice (pick another in the card; all eight were accepted by the live model, but I could not listen to them, so choose by ear).
 
 - On a normal screen: open it, drag to look around, **walk with W A S D or the arrow keys** (Shift = faster), press **Start talking**. Walls, furniture and the robot are solid.
 - On a Meta Quest: open the tunnel address in the Quest Browser, press **Start talking** (allow the microphone), then **Enter VR**. Look around the room; the **left thumbstick walks** (the way you look) and the **right thumbstick turns** in steps. The panel beside you (it follows you) has **Mute** and **End** (point with a controller and pull the trigger, or pinch with a tracked hand). The robot's face and antenna light show listening / thinking / speaking, and it lip-syncs to its voice.
-- It needs the same `GEMINI_API_KEY`; Three.js is served locally from `node_modules` (no CDN).
+- It needs the same `GEMINI_API_KEY`; Three.js is served from `public/vendor/three` (no CDN).
 
 **Training the assistant later.** Gemini Live can't be fine-tuned; it is "trained" with text it always receives:
 - `server/assistant/persona.md`: personality and rules.

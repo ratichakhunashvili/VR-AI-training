@@ -1,0 +1,6 @@
+.env
+.env.*
+.omc
+test
+node_modules
+scripts/tunnel.mjs

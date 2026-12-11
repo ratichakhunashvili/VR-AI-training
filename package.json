@@ -9,10 +9,11 @@
     "dev": "node --watch server/index.js",
     "start:mock": "node server/index.js --mock",
     "tunnel": "node scripts/tunnel.mjs",
-    "test": "node test/e2e.mjs"
+    "test": "node test/e2e.mjs",
+    "vendor": "node scripts/vendor.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "cheerio": "^1.2.0",

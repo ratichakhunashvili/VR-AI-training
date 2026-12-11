@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/live",
+      "destination": "/api/server"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/server"
+    }
+  ],
+  "functions": {
+    "api/server.js": {
+      "includeFiles": "server/assistant/**"
+    }
+  }
+}
